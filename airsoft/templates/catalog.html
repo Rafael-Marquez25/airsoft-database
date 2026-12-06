@@ -6,12 +6,14 @@
   <div class="page-heading">
     <div>
       <h1>{{ title }}</h1>
-      {% if section == 'global' and not query and selected_tag is none %}<p>Consulta las réplicas compartidas y el equipamiento de los tres perfiles.</p>{% endif %}
+      {% if section == 'global' and not query and selected_tag is none %}<p>Consulta las réplicas, los ítems compartidos y el equipamiento de los tres perfiles.</p>{% endif %}
     </div>
     {% if profile %}
       <a class="button primary" href="{{ url_for('inventory.new_equipment', profile_id=profile.id) }}"><span aria-hidden="true">+</span> Añadir equipamiento</a>
-    {% else %}
+    {% elif section == 'replicas' %}
       <a class="button primary" href="{{ url_for('inventory.new_replica') }}"><span aria-hidden="true">+</span> Añadir réplica</a>
+    {% else %}
+      <a class="button primary" href="{{ url_for('inventory.new_item') }}"><span aria-hidden="true">+</span> Añadir ítem</a>
     {% endif %}
   </div>
 
@@ -49,7 +51,7 @@
         <article class="card item-card">
           <a class="item-title" href="{{ url_for('inventory.detail', item_id=item.id) }}">
             {% if item.cover %}<img class="card-photo" src="{{ url_for('inventory.photo', item_id=item.id, photo_id=item.cover, thumbnail=True) }}" alt="" loading="lazy">{% endif %}
-            <span class="item-title-text"><span class="item-kind">{{ item.owner or 'Réplica compartida' }}</span><strong>{{ item.name }}</strong></span>
+            <span class="item-title-text"><span class="item-kind">{{ 'Réplica compartida' if item.is_replica else item.owner or 'Ítem compartido' }}</span><strong>{{ item.name }}</strong></span>
           </a>
           <dl class="facts compact-facts">
             <div><dt>Modelo</dt><dd>{{ item.model or '—' }}{% if item.brand %}<span class="model-brand">{{ item.brand }}</span>{% endif %}</dd></div>
@@ -77,7 +79,7 @@
         <p>Crea una ficha y añade sus fotos desde ella.</p>
       {% else %}
         <strong>El inventario está vacío.</strong>
-        <p>Añade una réplica compartida o abre un perfil para registrar su equipamiento.</p>
+        <p>Añade un ítem o entra en Réplicas para registrar una réplica compartida.</p>
       {% endif %}
     </div>
   {% endif %}

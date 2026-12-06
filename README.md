@@ -5,12 +5,15 @@ modelo, el color y la última ubicación conocida de lo que tienes antes de comp
 
 ## Uso
 
-- **Inventario** busca en las réplicas y en el equipamiento de los tres perfiles.
-  Escribe parte de un nombre, marca, modelo, color, ubicación, nota o etiqueta.
-  Puedes combinar el texto con el filtro de etiqueta.
-- **Réplicas** reúne las fichas compartidas. Crea una ficha y después añade sus
-  fotos desde la propia ficha. Puedes subir varias, una por envío, en JPEG, PNG o
-  WebP, con un máximo de 10 MiB y 32 megapíxeles por foto.
+- **Inventario** busca en réplicas, ítems compartidos y equipamiento de los tres
+  perfiles. Con **Añadir ítem** puedes guardarlo como compartido o elegir su
+  perfil. La búsqueda admite nombre, marca, modelo, color, ubicación, nota y
+  etiqueta, y puedes combinarla con el filtro de etiqueta.
+- **Réplicas** tiene su propio botón **Añadir réplica**. Desde la ficha puedes
+  crear un ítem relacionado, como un cargador, o vincular uno que ya exista.
+  El mismo ítem se puede vincular a varias réplicas. Al quitar el vínculo, el
+  ítem sigue en el inventario. Puedes subir varias fotos por réplica, una por
+  envío, en JPEG, PNG o WebP, con un máximo de 10 MiB y 32 megapíxeles por foto.
 - **Perfiles** abre el inventario de una persona. Dentro de un perfil, el buscador
   muestra su equipamiento. En **Checklists** hay una lista **Antes de salir** y
   otra **Al volver**. Pulsa un paso para marcarlo. **Desmarcar todos** deja lista
@@ -21,8 +24,8 @@ modelo, el color y la última ubicación conocida de lo que tienes antes de comp
 
 ## Instalación en la Raspberry Pi
 
-Requisitos: Raspberry Pi OS Bookworm o Trixie con systemd, acceso a `sudo` y a los
-repositorios APT para instalar las dependencias la primera vez. Sustituye
+Requisitos: Raspberry Pi OS Bookworm o Trixie, o Ubuntu 26.04 en la Pi, con
+systemd, acceso a `sudo` y a los repositorios APT para la primera instalación. Sustituye
 `URL_DEL_REPOSITORIO` por la URL de tu repositorio.
 
 ```bash
@@ -48,9 +51,9 @@ actualizaciones.
 
 ## DNS y proxy inverso por WireGuard
 
-Esta configuración añade `airsoft.home.arpa` a los servicios Dnsmasq y Nginx de
-la Pi. El ejemplo usa `wg0`, IP `10.42.0.1` y red `10.42.0.0/24`, igual que la
-guía del panel de Minecraft. Comprueba los valores de tu Pi antes de aplicarlo.
+La Raspberry tiene `airsoft.home.arpa` en Dnsmasq y Nginx. WireGuard usa `wg0`,
+la IP `10.8.0.1` y la red `10.8.0.0/24`. Estos son los pasos para reproducir
+la configuración o corregirla si cambia la red.
 
 ```bash
 ip -4 address show dev wg0
@@ -59,11 +62,11 @@ sudo ss -lntup
 
 ### 1. Añadir el nombre en Dnsmasq
 
-Añade esta línea a `/etc/dnsmasq.d/home-server.conf`, junto a los registros que
-ya uses. Ajusta la IP a la de la Pi dentro de WireGuard.
+Comprueba que `/etc/dnsmasq.d/wireguard.conf` contiene un único registro para
+Airsoft con la IP de WireGuard de la Raspberry.
 
 ```ini
-host-record=airsoft.home.arpa,10.42.0.1
+host-record=airsoft.home.arpa,10.8.0.1
 ```
 
 ```bash
@@ -71,7 +74,7 @@ sudo dnsmasq --test && sudo systemctl restart dnsmasq
 ```
 
 El perfil WireGuard del cliente debe resolver este dominio con Dnsmasq. Si el
-cliente aún usa otro DNS con la VPN activa, configura `DNS = 10.42.0.1` en su
+cliente aún usa otro DNS con la VPN activa, configura `DNS = 10.8.0.1` en su
 perfil. Con un cliente Linux conectado, comprueba el resultado:
 
 ```bash
@@ -80,14 +83,13 @@ getent ahostsv4 airsoft.home.arpa
 
 ### 2. Firmar el certificado de `airsoft.home.arpa`
 
-Si configuraste `mc.home.arpa` con la CA privada del panel de Minecraft, puedes
-firmar un certificado nuevo con esa misma CA. Ejecuta estos comandos desde el
-usuario de la Pi que tiene acceso a sus claves. Ajusta la ruta al clon real de
-Minecraft. La clave de la CA se usará para firmar y la clave del nuevo sitio
-quedará en un directorio dedicado de Nginx.
+La CA privada de Airsoft está en `/etc/nginx/airsoft-tls/`. Si el certificado
+ya está instalado, usa estos pasos para renovarlo con la misma CA. Abre una
+sesión de administración con `sudo -i` para acceder a la clave de firma. Para
+una instalación nueva, crea primero la CA con el bloque que aparece más abajo.
 
 ```bash
-airsoft_ca_dir="$HOME/minecraft-multi-pc/.local/server/tls"
+airsoft_ca_dir=/etc/nginx/airsoft-tls
 airsoft_tls_work=$(mktemp -d)
 
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
@@ -110,23 +112,27 @@ Cuando `openssl verify` muestre `OK`, instala los archivos:
 ```bash
 sudo install -d -m 0755 /etc/nginx/airsoft-tls
 sudo install -m 0600 "$airsoft_tls_work/airsoft.key" /etc/nginx/airsoft-tls/airsoft.key
-sudo install -m 0644 "$airsoft_tls_work/airsoft.pem" "$airsoft_ca_dir/ca.pem" /etc/nginx/airsoft-tls/
+sudo install -m 0644 "$airsoft_tls_work/airsoft.pem" /etc/nginx/airsoft-tls/airsoft.pem
+if [[ $airsoft_ca_dir != /etc/nginx/airsoft-tls ]]; then
+  sudo install -m 0644 "$airsoft_ca_dir/ca.pem" /etc/nginx/airsoft-tls/ca.pem
+fi
 rm -r -- "$airsoft_tls_work"
 ```
 
-Si necesitas una CA nueva, créala primero en un directorio privado y usa esa ruta
-como `airsoft_ca_dir` en el bloque de firma. Conserva su clave para futuras
-renovaciones.
+En una instalación nueva, crea la CA y conserva su clave para futuras
+renovaciones. Ejecuta este bloque con permisos de administración y solo cuando
+la CA aún no exista.
 
 ```bash
-airsoft_ca_dir="$HOME/.local/share/airsoft-ca"
-install -d -m 0700 "$airsoft_ca_dir"
+airsoft_ca_dir=/etc/nginx/airsoft-tls
+install -d -m 0755 "$airsoft_ca_dir"
 openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -sha256 \
   -noenc -days 3650 -config /dev/null -subj '/CN=Airsoft Home CA' \
   -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
   -addext 'keyUsage=critical,keyCertSign,cRLSign' \
   -keyout "$airsoft_ca_dir/ca-key.pem" -out "$airsoft_ca_dir/ca.pem"
 chmod 0600 "$airsoft_ca_dir/ca-key.pem"
+chmod 0644 "$airsoft_ca_dir/ca.pem"
 ```
 
 ### 3. Activar el sitio en Nginx
@@ -135,7 +141,7 @@ Crea `/etc/nginx/sites-available/airsoft.home.arpa`:
 
 ```nginx
 server {
-    listen 10.42.0.1:443 ssl;
+    listen 10.8.0.1:443 ssl;
     server_name airsoft.home.arpa;
 
     ssl_certificate     /etc/nginx/airsoft-tls/airsoft.pem;
@@ -151,10 +157,24 @@ server {
 }
 ```
 
-Activa el sitio la primera vez y valida la configuración antes de recargar:
+Crea también `/etc/nginx/sites-available/zz-airsoft-http` para que al escribir
+`airsoft.home.arpa` sin indicar el protocolo, Nginx envíe el navegador al sitio
+HTTPS correcto. El nombre del archivo conserva a WGDashboard como sitio HTTP
+predeterminado.
+
+```nginx
+server {
+    listen 80;
+    server_name airsoft.home.arpa;
+    return 308 https://airsoft.home.arpa$request_uri;
+}
+```
+
+Activa los dos sitios la primera vez y valida la configuración antes de recargar:
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/airsoft.home.arpa /etc/nginx/sites-enabled/airsoft.home.arpa
+sudo ln -s /etc/nginx/sites-available/zz-airsoft-http /etc/nginx/sites-enabled/zz-airsoft-http
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
@@ -163,7 +183,7 @@ Mantén la escucha de Nginx en la IP de WireGuard y usa esa VPN para acceder des
 fuera de casa.
 
 ```bash
-sudo ufw allow in on wg0 from 10.42.0.0/24 to 10.42.0.1 port 443 proto tcp
+sudo ufw allow in on wg0 from 10.8.0.0/24 to 10.8.0.1 port 443 proto tcp
 ```
 
 ### 4. Comprobar el acceso y renovar el certificado
@@ -173,21 +193,20 @@ y añádelo a las autoridades de confianza del sistema o navegador. En iOS, inst
 el perfil del certificado y activa su confianza en los ajustes de certificados.
 
 ```bash
-scp tu_usuario@10.42.0.1:/etc/nginx/airsoft-tls/ca.pem ./airsoft-ca.pem
+scp tu_usuario@10.8.0.1:/etc/nginx/airsoft-tls/ca.pem ./airsoft-ca.pem
 curl --fail --cacert ./airsoft-ca.pem https://airsoft.home.arpa/healthz
 ```
 
 Abre <https://airsoft.home.arpa> con WireGuard activo. Prueba también una subida
 superior a 1 MiB para comprobar el límite de Nginx. Si la web no responde tras
 reiniciar la Pi, comprueba que WireGuard ya tiene la IP esperada y revisa
-`sudo journalctl -u nginx -b`. Si el log indica que la IP aún no está disponible
-al arrancar y WireGuard está gestionado por `wg-quick@wg0.service`, añade esta
-configuración con `sudo systemctl edit nginx` y reinicia Nginx:
+`sudo journalctl -u nginx -b`. La Pi tiene esta configuración de arranque en
+`/etc/systemd/system/nginx.service.d/airsoft-wireguard.conf` para que Nginx
+espere a WGDashboard cuando ambos servicios arrancan:
 
 ```ini
 [Unit]
-Wants=wg-quick@wg0.service
-After=wg-quick@wg0.service
+After=wg-dashboard.service
 ```
 
 Antes de que caduque el certificado, repite el paso de firma con la misma CA y

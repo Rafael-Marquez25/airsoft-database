@@ -1,11 +1,13 @@
 {% extends 'base.html' %}
 {% from 'components.html' import token with context %}
-{% set heading = 'Editar ficha' if item else 'Añadir equipamiento' if profile else 'Añadir réplica' %}
+{% set heading = 'Editar ficha' if item else 'Añadir réplica' if is_replica else 'Añadir equipamiento' if profile else 'Añadir ítem' %}
 {% block title %}{{ heading }}{% endblock %}
 {% block content %}
-  {% set back = url_for('inventory.detail', item_id=item.id) if item else url_for('inventory.profile', profile_id=profile.id) if profile else url_for('inventory.replicas') %}
-  <a class="back-link" href="{{ back }}">‹ {{ 'Volver a la ficha' if item else profile.name if profile else 'Réplicas compartidas' }}</a>
-  <div class="page-heading"><h1>{{ heading }}</h1></div>
+  <a class="back-link" href="{{ back }}">‹ {{ back_label }}</a>
+  <div class="page-heading"><div>
+    <h1>{{ heading }}</h1>
+    {% if related_to %}<p>El ítem se vinculará a {{ related_to.name }}.</p>{% endif %}
+  </div></div>
   {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
   <form class="panel form-grid narrow" method="post">
     {{ token() }}
@@ -19,6 +21,17 @@
         {% endif %}
       </label>
     {% endfor %}
+    {% if choose_profile %}
+      <label class="full-width">
+        <span>Inventario</span>
+        <select name="profile_id">
+          <option value="">Compartido</option>
+          {% for owner in profiles %}
+            <option value="{{ owner.id }}" {% if selected_profile == owner.id | string %}selected{% endif %}>{{ owner.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
     <fieldset class="full-width">
       <legend>Etiquetas</legend>
       {% if tags %}

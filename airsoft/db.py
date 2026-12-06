@@ -48,6 +48,19 @@ MIGRATIONS = (
         "CREATE TABLE links (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, url TEXT NOT NULL)",
         "INSERT INTO profiles (id, name) VALUES (1, 'Perfil 1'), (2, 'Perfil 2'), (3, 'Perfil 3')",
     ),
+    (
+        """ALTER TABLE items ADD COLUMN is_shared_item INTEGER NOT NULL DEFAULT 0
+           CHECK (is_shared_item IN (0, 1) AND (is_shared_item = 0 OR profile_id IS NULL))""",
+        """ALTER TABLE items ADD COLUMN is_replica INTEGER
+           GENERATED ALWAYS AS (profile_id IS NULL AND is_shared_item = 0) VIRTUAL""",
+        """CREATE TABLE replica_items (
+               replica_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+               item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+               PRIMARY KEY (replica_id, item_id),
+               CHECK (replica_id != item_id)
+           )""",
+        "CREATE INDEX replicas_by_item ON replica_items(item_id)",
+    ),
 )
 
 
@@ -58,6 +71,7 @@ def fold(value):
 
 def database_path():
     return Path(os.environ.get("AIRSOFT_STATE_DIR", ".local")) / "inventory.sqlite3"
+
 
 def connect(path, mode="rw"):
     connection = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode={mode}", uri=True)

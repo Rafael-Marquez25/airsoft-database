@@ -64,6 +64,81 @@ class InventoryTests(unittest.TestCase):
         self.assertNotIn("Mis gafas", replica)
         self.assertEqual(self.client.get("/perfiles/9").status_code, 404)
 
+    def test_item_entry_points_and_ownership(self):
+        main = self.client.get("/").get_data(as_text=True)
+        replicas = self.client.get("/replicas").get_data(as_text=True)
+        self.assertIn('href="/items/nuevo"', main)
+        self.assertNotIn('href="/replicas/nueva"', main)
+        self.assertIn('href="/replicas/nueva"', replicas)
+        self.assertNotIn('href="/items/nuevo"', replicas)
+
+        shared = self.post("/items/nuevo", {"name": "Funda compartida", "color": "Verde"})
+        personal = self.post("/items/nuevo", {"name": "Funda personal", "profile_id": "2"})
+        self.assertEqual(shared.status_code, 303)
+        self.assertEqual(personal.status_code, 303)
+        self.assertEqual(self.post("/items/nuevo", {"name": "Perfil inexistente", "profile_id": "9"}).status_code, 400)
+        main = self.client.get("/?q=funda").get_data(as_text=True)
+        self.assertIn("Funda compartida", main)
+        self.assertIn("Funda personal", main)
+        self.assertIn("Ítem compartido", main)
+        self.assertNotIn("Funda", self.client.get("/replicas").get_data(as_text=True))
+        profile = self.client.get("/perfiles/2").get_data(as_text=True)
+        self.assertIn("Funda personal", profile)
+        self.assertNotIn("Funda compartida", profile)
+        self.assertEqual(self.post(f"{shared.location}/fotos").status_code, 404)
+        self.assertEqual(self.post(f"{shared.location}/eliminar").location, "/")
+
+    def test_create_link_and_unlink_related_items(self):
+        replica = self.add_item("Réplica de prueba")
+        other = self.add_item("Otra réplica")
+        accessory = self.add_item("Accesorio del perfil", profile=1)
+        create = self.post(f"{replica}/items/nuevo", {"name": "Cargador de prueba", "location": "Cajón"})
+        self.assertEqual(create.location, f"{replica}#items")
+        page = self.client.get(replica).get_data(as_text=True)
+        self.assertIn("Ítems relacionados", page)
+        self.assertIn("Cargador de prueba", page)
+        self.assertIn("Cajón", page)
+        with closing(db.connect(self.path)) as connection:
+            item_id = connection.execute("SELECT id FROM items WHERE name = 'Cargador de prueba'").fetchone()[0]
+        linked = f"/fichas/{item_id}"
+        self.assertIn("Réplicas vinculadas", self.client.get(linked).get_data(as_text=True))
+        self.assertIn("Cargador de prueba", self.client.get("/?q=cargador").get_data(as_text=True))
+        self.assertEqual(self.post(f"{linked}/items/nuevo", {"name": "Inválido"}).status_code, 404)
+        self.assertEqual(self.post(f"{replica}/items/vincular", {"item_id": other.rsplit('/', 1)[1]}).status_code, 400)
+        self.assertEqual(self.post(f"{replica}/items/vincular", {"item_id": accessory.rsplit('/', 1)[1]}).status_code, 303)
+        self.assertIn("Accesorio del perfil", self.client.get(replica).get_data(as_text=True))
+        for _ in range(2):
+            self.assertEqual(self.post(f"{other}/items/vincular", {"item_id": item_id}).status_code, 303)
+        with closing(db.connect(self.path)) as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM replica_items WHERE item_id = ?", (item_id,)).fetchone()[0], 2)
+        self.assertEqual(self.post(f"{replica}/items/{item_id}/desvincular").location, f"{replica}#items")
+        self.assertNotIn("Quitar vínculo con Cargador de prueba", self.client.get(replica).get_data(as_text=True))
+        self.assertIn("Quitar vínculo con Cargador de prueba", self.client.get(other).get_data(as_text=True))
+        self.post(f"{other}/eliminar")
+        page = self.client.get(linked).get_data(as_text=True)
+        self.assertIn("Cargador de prueba", page)
+        self.assertNotIn("Réplicas vinculadas", page)
+        self.assertIn("Accesorio del perfil", self.client.get("/perfiles/1").get_data(as_text=True))
+
+    def test_existing_database_keeps_replicas_equipment_and_photos(self):
+        original = self.path.with_name("legacy.sqlite3")
+        with patch.object(db, "MIGRATIONS", db.MIGRATIONS[:1]):
+            db.migrate(original)
+        with closing(db.connect(original)) as connection, connection:
+            connection.executemany(
+                "INSERT INTO items (profile_id, name, brand, model, color, location, notes) VALUES (?, ?, '', '', '', '', '')",
+                ((None, "Réplica anterior"), (1, "Gafas anteriores")),
+            )
+            connection.execute("INSERT INTO photos (item_id, image, thumbnail) VALUES (1, ?, ?)", (b"photo", b"thumb"))
+        db.migrate(original)
+        db.migrate(original)
+        client = create_app({"DATABASE": original, "TESTING": True}).test_client()
+        replicas = client.get("/replicas").get_data(as_text=True)
+        self.assertIn("Réplica anterior", replicas)
+        self.assertNotIn("Gafas anteriores", replicas)
+        self.assertIn("Gafas anteriores", client.get("/perfiles/1").get_data(as_text=True))
+        self.assertEqual(client.get("/fichas/1/fotos/1").data, b"photo")
+
     def test_edit_location_changes_only_when_location_changes(self):
         url = self.add_item("Máscara", profile=1, location="Caja")
         with closing(db.connect(self.path)) as connection, connection:

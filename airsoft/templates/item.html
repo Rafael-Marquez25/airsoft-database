@@ -2,28 +2,80 @@
 {% from 'components.html' import token, confirm_delete with context %}
 {% block title %}{{ item.name }}{% endblock %}
 {% block content %}
-  <a class="back-link" href="{{ url_for('inventory.profile', profile_id=profile.id) if profile else url_for('inventory.replicas') }}">‹ {{ profile.name if profile else 'Réplicas compartidas' }}</a>
+  <a class="back-link" href="{{ back }}">‹ {{ profile.name if profile else 'Réplicas compartidas' if item.is_replica else 'Inventario' }}</a>
   <div class="page-heading">
     <h1>{{ item.name }}</h1>
     <a class="button primary" href="{{ url_for('inventory.edit', item_id=item.id) }}">Editar ficha</a>
   </div>
-  <div class="detail-layout {{ 'detail-single' if profile else '' }}">
-    <section class="panel" aria-labelledby="datos">
-      <h2 id="datos">Datos de la ficha</h2>
-      <dl class="facts detail-facts">
-        <div><dt>Marca</dt><dd>{{ item.brand or '—' }}</dd></div>
-        <div><dt>Modelo exacto</dt><dd>{{ item.model or '—' }}</dd></div>
-        <div><dt>Color</dt><dd>{{ item.color or '—' }}</dd></div>
-        <div><dt>Última ubicación conocida</dt><dd>{{ item.location or '—' }}{% if item.location_updated_at %}<small>Actualizada el <time datetime="{{ item.location_updated_at }}">{{ item.location_updated_at | local_date }}</time></small>{% endif %}</dd></div>
-      </dl>
-      {% if tags %}
-        <ul class="tag-list" aria-label="Etiquetas">
-          {% for tag in tags %}<li><a class="tag" href="{{ url_for('inventory.catalog', tag=tag.id) }}">{{ tag.name }}</a></li>{% endfor %}
-        </ul>
+  <div class="detail-layout {{ 'detail-single' if not item.is_replica else '' }}">
+    <div class="detail-stack">
+      <section class="panel" aria-labelledby="datos">
+        <h2 id="datos">Datos de la ficha</h2>
+        <dl class="facts detail-facts">
+          <div><dt>Marca</dt><dd>{{ item.brand or '—' }}</dd></div>
+          <div><dt>Modelo exacto</dt><dd>{{ item.model or '—' }}</dd></div>
+          <div><dt>Color</dt><dd>{{ item.color or '—' }}</dd></div>
+          <div><dt>Última ubicación conocida</dt><dd>{{ item.location or '—' }}{% if item.location_updated_at %}<small>Actualizada el <time datetime="{{ item.location_updated_at }}">{{ item.location_updated_at | local_date }}</time></small>{% endif %}</dd></div>
+        </dl>
+        {% if tags %}
+          <ul class="tag-list" aria-label="Etiquetas">
+            {% for tag in tags %}<li><a class="tag" href="{{ url_for('inventory.catalog', tag=tag.id) }}">{{ tag.name }}</a></li>{% endfor %}
+          </ul>
+        {% endif %}
+        {% if item.notes %}<h3>Notas</h3><p class="notes">{{ item.notes }}</p>{% endif %}
+      </section>
+      {% if item.is_replica %}
+        <section class="panel" id="items" aria-labelledby="items-title">
+          <div class="related-heading">
+            <h2 id="items-title">Ítems relacionados</h2>
+            <a class="button" href="{{ url_for('inventory.new_related_item', replica_id=item.id) }}">Añadir ítem</a>
+          </div>
+          {% if related_items %}
+            <ul class="related-list">
+              {% for related in related_items %}
+                <li>
+                  <div class="related-entry">
+                    <a href="{{ url_for('inventory.detail', item_id=related.id) }}"><strong>{{ related.name }}</strong></a>
+                    <small class="muted">{{ related.owner or 'Compartido' }}{% if related.model %} · {{ related.model }}{% endif %}{% if related.location %} · {{ related.location }}{% endif %}</small>
+                  </div>
+                  <form action="{{ url_for('inventory.unlink_item', replica_id=item.id, item_id=related.id) }}" method="post">
+                    {{ token() }}
+                    <button class="text-action" type="submit" aria-label="Quitar vínculo con {{ related.name }}">Quitar vínculo</button>
+                  </form>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="muted">Esta réplica todavía no tiene ítems vinculados.</p>
+          {% endif %}
+          {% if available_items %}
+            <form class="inline-form existing-item-form" action="{{ url_for('inventory.link_item', replica_id=item.id) }}" method="post">
+              {{ token() }}
+              <label>
+                <span>Ítem del inventario</span>
+                <select name="item_id" required>
+                  <option value="">Elige un ítem</option>
+                  {% for candidate in available_items %}
+                    <option value="{{ candidate.id }}">{{ candidate.name }}{% if candidate.model %} · {{ candidate.model }}{% endif %} · {{ candidate.owner or 'Compartido' }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <button class="button" type="submit">Vincular ítem</button>
+            </form>
+          {% endif %}
+        </section>
+      {% elif related_replicas %}
+        <section class="panel" aria-labelledby="related-replicas-title">
+          <h2 id="related-replicas-title">Réplicas vinculadas</h2>
+          <ul class="related-list">
+            {% for replica in related_replicas %}
+              <li><a href="{{ url_for('inventory.detail', item_id=replica.id, _anchor='items') }}"><strong>{{ replica.name }}</strong></a></li>
+            {% endfor %}
+          </ul>
+        </section>
       {% endif %}
-      {% if item.notes %}<h3>Notas</h3><p class="notes">{{ item.notes }}</p>{% endif %}
-    </section>
-    {% if not profile %}
+    </div>
+    {% if item.is_replica %}
       <section class="panel" id="fotos">
         <h2>Fotos</h2>
         {% if photos %}
@@ -50,6 +102,6 @@
     {% endif %}
   </div>
   <div class="item-actions">
-    {{ confirm_delete(url_for('inventory.delete', item_id=item.id), 'Eliminar ficha', 'La ficha y sus fotos se eliminarán del inventario.') }}
+    {{ confirm_delete(url_for('inventory.delete', item_id=item.id), 'Eliminar ficha', 'La ficha y sus fotos se eliminarán del inventario. Los ítems vinculados se conservarán.' if item.is_replica else 'El ítem se eliminará del inventario y se quitarán sus vínculos.') }}
   </div>
 {% endblock %}

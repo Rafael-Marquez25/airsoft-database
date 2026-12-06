@@ -44,13 +44,28 @@ def get_item(item_id):
     return item
 
 
+def get_replica(item_id):
+    item = get_item(item_id)
+    if not item["is_replica"]:
+        abort(404)
+    return item
+
+
+def catalog_destination(is_replica, profile_id):
+    if is_replica:
+        return "replicas", url_for("inventory.replicas")
+    if profile_id is not None:
+        return "perfil", url_for("inventory.profile", profile_id=profile_id)
+    return "global", url_for("inventory.catalog")
+
+
 def render_catalog(section, title, profile=None):
     query = request.args.get("q", "").strip()[:160]
     tag_id = request.args.get("tag", type=int)
     conditions = []
     parameters = []
     if section == "replicas":
-        conditions.append("items.profile_id IS NULL")
+        conditions.append("items.is_replica = 1")
     if profile:
         conditions.append("items.profile_id = ?")
         parameters.append(profile["id"])
@@ -68,7 +83,7 @@ def render_catalog(section, title, profile=None):
 
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     items = get_db().execute(
-        f"""SELECT items.id, items.profile_id, items.name, items.brand, items.model, items.color,
+        f"""SELECT items.id, items.is_replica, items.name, items.brand, items.model, items.color,
                   items.location, profiles.name AS owner,
                   (SELECT min(id) FROM photos WHERE item_id = items.id) AS cover
              FROM items LEFT JOIN profiles ON profiles.id = items.profile_id
@@ -101,8 +116,13 @@ def item_values():
     return {key: request.form.get(key, "").strip()[:limit] for key, _, limit in ITEM_FIELDS}
 
 
-def edit_form(item=None, profile=None):
+def edit_form(item=None, profile=None, *, is_replica=False, related_to=None):
     item_id = item["id"] if item else None
+    if item:
+        is_replica = item["is_replica"]
+    profile_id = profile["id"] if profile else None
+    choose_profile = item is None and not is_replica and profile is None
+    selected_profile = request.form.get("profile_id", "") if choose_profile else ""
     tags = all_tags()
     selected = {tag["id"] for tag in tags_for_items().get(item_id, [])}
     values = dict(item) if item else {}
@@ -110,25 +130,36 @@ def edit_form(item=None, profile=None):
     if request.method == "POST":
         values = item_values()
         selected = set(request.form.getlist("tag", type=int))
+        connection = get_db()
         try:
             values = {
                 key: text_field(key, label, limit, required=(key == "name"))
                 for key, label, limit in ITEM_FIELDS
             }
+            if selected_profile:
+                owner = connection.execute("SELECT id FROM profiles WHERE id = ?", (selected_profile,)).fetchone()
+                if owner is None:
+                    raise ValueError("Elige un perfil o selecciona Compartido.")
+                profile_id = owner["id"]
         except ValueError as exc:
             error = str(exc)
         else:
-            connection = get_db()
             with connection:
                 if item_id is None:
                     cursor = connection.execute(
                         """INSERT INTO items
-                           (profile_id, name, brand, model, color, location, notes, location_updated_at)
-                           VALUES (:profile_id, :name, :brand, :model, :color, :location, :notes,
+                           (profile_id, is_shared_item, name, brand, model, color, location, notes, location_updated_at)
+                           VALUES (:profile_id, :is_shared_item, :name, :brand, :model, :color, :location, :notes,
                                    CASE WHEN :location != '' THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') END)""",
-                        {**values, "profile_id": profile["id"] if profile else None},
+                        {**values, "profile_id": profile_id, "is_shared_item": not is_replica and profile_id is None},
                     )
                     item_id = cursor.lastrowid
+                    if related_to:
+                        get_replica(related_to["id"])
+                        connection.execute(
+                            "INSERT INTO replica_items (replica_id, item_id) VALUES (?, ?)",
+                            (related_to["id"], item_id),
+                        )
                 else:
                     cursor = connection.execute(
                         """UPDATE items SET name = :name, brand = :brand, model = :model, color = :color,
@@ -147,18 +178,34 @@ def edit_form(item=None, profile=None):
                     "INSERT INTO item_tags SELECT ?, id FROM tags WHERE id = ?",
                     ((item_id, tag_id) for tag_id in selected),
                 )
+            if related_to:
+                flash("Ítem añadido a la réplica.", "success")
+                return redirect(url_for("inventory.detail", item_id=related_to["id"], _anchor="items"), code=303)
             flash("Ficha guardada.", "success")
             return redirect(url_for("inventory.detail", item_id=item_id), code=303)
 
+    section, back = catalog_destination(is_replica, profile["id"] if profile else None)
+    back_label = profile["name"] if profile else "Réplicas compartidas" if is_replica else "Inventario"
+    if item:
+        back, back_label = url_for("inventory.detail", item_id=item_id), "Volver a la ficha"
+    if related_to:
+        back = url_for("inventory.detail", item_id=related_to["id"], _anchor="items")
+        back_label, section = related_to["name"], "replicas"
     return render_template(
         "item_form.html", item=item, profile=profile, fields=ITEM_FIELDS, values=values,
-        tags=tags, selected=selected, error=error, section="perfil" if profile else "replicas",
+        tags=tags, selected=selected, error=error, section=section, back=back, back_label=back_label,
+        is_replica=is_replica, related_to=related_to, choose_profile=choose_profile, selected_profile=selected_profile,
     ), 400 if error else 200
+
+
+@bp.route("/items/nuevo", methods=["GET", "POST"])
+def new_item():
+    return edit_form()
 
 
 @bp.route("/replicas/nueva", methods=["GET", "POST"])
 def new_replica():
-    return edit_form()
+    return edit_form(is_replica=True)
 
 
 @bp.route("/perfiles/<int:profile_id>/equipo/nuevo", methods=["GET", "POST"])
@@ -166,15 +213,74 @@ def new_equipment(profile_id):
     return edit_form(profile=get_profile(profile_id))
 
 
+@bp.route("/fichas/<int:replica_id>/items/nuevo", methods=["GET", "POST"])
+def new_related_item(replica_id):
+    return edit_form(related_to=get_replica(replica_id))
+
+
 @bp.get("/fichas/<int:item_id>")
 def detail(item_id):
     item = get_item(item_id)
     owner = get_profile(item["profile_id"]) if item["profile_id"] else None
-    photos = get_db().execute("SELECT id FROM photos WHERE item_id = ? ORDER BY id", (item_id,)).fetchall()
+    connection = get_db()
+    photos, related_items, available_items, related_replicas = [], [], [], []
+    if item["is_replica"]:
+        photos = connection.execute("SELECT id FROM photos WHERE item_id = ? ORDER BY id", (item_id,)).fetchall()
+        rows = connection.execute(
+            """SELECT items.id, items.name, items.model, items.location, profiles.name AS owner,
+                      replica_items.item_id IS NOT NULL AS linked
+               FROM items LEFT JOIN profiles ON profiles.id = items.profile_id
+               LEFT JOIN replica_items ON replica_items.item_id = items.id AND replica_items.replica_id = ?
+               WHERE items.is_replica = 0 ORDER BY fold(items.name), items.id""",
+            (item_id,),
+        )
+        for row in rows:
+            (related_items if row["linked"] else available_items).append(row)
+    else:
+        related_replicas = connection.execute(
+            """SELECT items.id, items.name FROM replica_items
+               JOIN items ON items.id = replica_items.replica_id
+               WHERE replica_items.item_id = ? ORDER BY fold(items.name), items.id""",
+            (item_id,),
+        ).fetchall()
+    section, back = catalog_destination(item["is_replica"], item["profile_id"])
     return render_template(
         "item.html", item=item, profile=owner, photos=photos, tags=tags_for_items().get(item_id, []),
-        section="perfil" if owner else "replicas",
+        section=section, back=back, related_items=related_items, available_items=available_items,
+        related_replicas=related_replicas,
     )
+
+
+@bp.post("/fichas/<int:replica_id>/items/vincular")
+def link_item(replica_id):
+    item_id = request.form.get("item_id", "")
+    connection = get_db()
+    with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        get_replica(replica_id)
+        item = connection.execute("SELECT id, is_replica FROM items WHERE id = ?", (item_id,)).fetchone()
+        if item is None or item["is_replica"]:
+            abort(400, description="Elige un ítem del inventario para vincularlo a la réplica.")
+        connection.execute(
+            """INSERT INTO replica_items (replica_id, item_id) VALUES (?, ?)
+               ON CONFLICT (replica_id, item_id) DO NOTHING""",
+            (replica_id, item["id"]),
+        )
+    flash("Ítem vinculado.", "success")
+    return redirect(url_for("inventory.detail", item_id=replica_id, _anchor="items"), code=303)
+
+
+@bp.post("/fichas/<int:replica_id>/items/<int:item_id>/desvincular")
+def unlink_item(replica_id, item_id):
+    connection = get_db()
+    with connection:
+        cursor = connection.execute(
+            "DELETE FROM replica_items WHERE replica_id = ? AND item_id = ?", (replica_id, item_id),
+        )
+        if not cursor.rowcount:
+            abort(404)
+    flash("Vínculo eliminado.", "success")
+    return redirect(url_for("inventory.detail", item_id=replica_id, _anchor="items"), code=303)
 
 
 @bp.route("/fichas/<int:item_id>/editar", methods=["GET", "POST"])
@@ -188,11 +294,11 @@ def edit(item_id):
 def delete(item_id):
     connection = get_db()
     with connection:
-        item = connection.execute("DELETE FROM items WHERE id = ? RETURNING profile_id", (item_id,)).fetchone()
+        item = connection.execute("DELETE FROM items WHERE id = ? RETURNING profile_id, is_replica", (item_id,)).fetchone()
         if item is None:
             abort(404)
     flash("Ficha eliminada.", "success")
-    destination = url_for("inventory.profile", profile_id=item["profile_id"]) if item["profile_id"] else url_for("inventory.replicas")
+    _, destination = catalog_destination(item["is_replica"], item["profile_id"])
     return redirect(destination, code=303)
 
 
@@ -224,8 +330,7 @@ def make_images(upload):
 
 @bp.post("/fichas/<int:item_id>/fotos")
 def upload_photo(item_id):
-    if get_item(item_id)["profile_id"] is not None:
-        abort(404)
+    get_replica(item_id)
     try:
         image, thumbnail = make_images(request.files.get("photo"))
     except ValueError as error:
@@ -235,7 +340,7 @@ def upload_photo(item_id):
         with connection:
             cursor = connection.execute(
                 """INSERT INTO photos (item_id, image, thumbnail)
-                   SELECT id, ?, ? FROM items WHERE id = ? AND profile_id IS NULL""",
+                   SELECT id, ?, ? FROM items WHERE id = ? AND is_replica = 1""",
                 (image, thumbnail, item_id),
             )
             if not cursor.rowcount:
