@@ -1,0 +1,22 @@
+[Unit]
+Description=Airsoft Database
+After=network.target
+
+[Service]
+User=airsoft-database
+Group=airsoft-database
+WorkingDirectory=/opt/airsoft-database/current
+EnvironmentFile=/opt/airsoft-database/current/service.env
+ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:${AIRSOFT_PORT} --workers 2 --threads 2 'airsoft:create_app()'
+StateDirectory=airsoft-database
+StateDirectoryMode=0700
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

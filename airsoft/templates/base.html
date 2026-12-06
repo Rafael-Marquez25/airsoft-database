@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#18383c">
+    <title>{% block title %}Inventario{% endblock %} · Airsoft Database</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <a href="{{ url_for('inventory.catalog') }}" class="identity"><span class="identity-mark" aria-hidden="true"></span>Airsoft Database</a>
+        <nav class="main-nav" aria-label="Navegación principal">
+          <a href="{{ url_for('inventory.catalog') }}" {% if section == 'global' %}aria-current="page"{% endif %}>Inventario</a>
+          <a href="{{ url_for('inventory.replicas') }}" {% if section == 'replicas' %}aria-current="true"{% endif %}>Réplicas</a>
+          <details class="profile-menu">
+            <summary {% if section == 'perfil' %}class="current"{% endif %}>{{ profile.name if profile else 'Perfiles' }}</summary>
+            <ul>
+              {% for owner in profiles %}
+                <li><a href="{{ url_for('inventory.profile', profile_id=owner.id) }}" {% if profile and profile.id == owner.id %}aria-current="true"{% endif %}>{{ owner.name }}</a></li>
+              {% endfor %}
+            </ul>
+          </details>
+          <a href="{{ url_for('admin.useful_links') }}" {% if section == 'links' %}aria-current="page"{% endif %}>Enlaces</a>
+          <a href="{{ url_for('admin.panel') }}" {% if section == 'admin' %}aria-current="true"{% endif %}>Administración</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell main" id="contenido">
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>

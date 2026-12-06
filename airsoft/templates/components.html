@@ -1,0 +1,19 @@
+{% macro token() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro profile_tabs(profile, current) %}
+  <nav class="tabs" aria-label="Secciones de {{ profile.name }}">
+    <a href="{{ url_for('inventory.profile', profile_id=profile.id) }}" {% if current == 'inventory' %}aria-current="page"{% endif %}>Equipamiento</a>
+    <a href="{{ url_for('checklists.show', profile_id=profile.id) }}" {% if current == 'checklists' %}aria-current="page"{% endif %}>Checklists</a>
+  </nav>
+{% endmacro %}
+
+{% macro confirm_delete(action, label, explanation) %}
+  <details class="confirm">
+    <summary class="text-action danger">{{ label }}</summary>
+    <form method="post" action="{{ action }}" class="confirm-form">
+      {{ token() }}
+      <p>{{ explanation }}</p>
+      <button class="button dangerous" type="submit">Confirmar eliminación</button>
+    </form>
+  </details>
+{% endmacro %}

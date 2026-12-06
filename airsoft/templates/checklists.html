@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% from 'components.html' import token, profile_tabs with context %}
+{% block title %}Checklists de {{ profile.name }}{% endblock %}
+{% block content %}
+  {{ profile_tabs(profile, 'checklists') }}
+  <div class="page-heading"><h1>Checklists de {{ profile.name }}</h1></div>
+  <nav class="phase-tabs" aria-label="Listas de la partida">
+    {% for key, label in phases.items() %}
+      <a class="button" href="{{ url_for('checklists.show', profile_id=profile.id, phase=key) }}" {% if key == phase %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  {% set action_url = url_for('checklists.update', profile_id=profile.id, phase=phase) %}
+  <section class="panel checklist-panel narrow">
+    <div class="checklist-heading">
+      <div><h2>{{ phases[phase] }}</h2><p class="muted">{{ completed }} de {{ steps | length }} {{ 'paso completado' if steps | length == 1 else 'pasos completados' }}</p></div>
+      {% if completed %}
+        <form action="{{ action_url }}" method="post">{{ token() }}<button class="text-action" type="submit" name="action" value="reset">Desmarcar todos</button></form>
+      {% endif %}
+    </div>
+    {% if steps %}
+      <progress aria-label="Pasos completados" value="{{ completed }}" max="{{ steps | length }}"></progress>
+      <ol class="steps">
+        {% for step in steps %}
+          <li>
+            <div class="step-row">
+              <form action="{{ action_url }}" method="post" class="step-toggle">
+                {{ token() }}
+                <input type="hidden" name="step_id" value="{{ step.id }}">
+                <input type="hidden" name="checked" value="{{ 0 if step.checked else 1 }}">
+                <button type="submit" name="action" value="toggle" aria-pressed="{{ 'true' if step.checked else 'false' }}">
+                  <span class="check-icon" aria-hidden="true">{{ '✓' if step.checked else '' }}</span><span>{{ step.label }}</span>
+                </button>
+              </form>
+              <form class="reorder" action="{{ action_url }}" method="post">
+                {{ token() }}
+                <input type="hidden" name="step_id" value="{{ step.id }}">
+                <input type="hidden" name="action" value="move">
+                <button type="submit" name="direction" value="up" aria-label="Subir {{ step.label }}" {% if loop.first %}disabled{% endif %}>↑</button>
+                <button type="submit" name="direction" value="down" aria-label="Bajar {{ step.label }}" {% if loop.last %}disabled{% endif %}>↓</button>
+              </form>
+            </div>
+            <details class="edit-step">
+              <summary class="text-action">Editar paso</summary>
+              <form class="inline-form" action="{{ action_url }}" method="post">
+                {{ token() }}
+                <input type="hidden" name="step_id" value="{{ step.id }}">
+                <label><span>Nombre del paso</span><input type="text" name="label" value="{{ step.label }}" maxlength="160" required></label>
+                <button class="button" type="submit" name="action" value="rename">Guardar paso</button>
+                <button class="text-action danger" type="submit" name="action" value="delete" formnovalidate>Eliminar paso</button>
+              </form>
+            </details>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}<p class="empty compact-empty">Esta lista todavía no tiene pasos.</p>{% endif %}
+    <form class="inline-form new-step" action="{{ action_url }}" method="post">
+      {{ token() }}
+      <label><span>Nuevo paso</span><input type="text" name="label" maxlength="160" required></label>
+      <button class="button primary" type="submit" name="action" value="add">Añadir paso</button>
+    </form>
+  </section>
+{% endblock %}

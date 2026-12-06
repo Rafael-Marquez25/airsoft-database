@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% from 'components.html' import profile_tabs with context %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+  {% if profile %}{{ profile_tabs(profile, 'inventory') }}{% endif %}
+  <div class="page-heading">
+    <div>
+      <h1>{{ title }}</h1>
+      {% if section == 'global' and not query and selected_tag is none %}<p>Consulta las réplicas compartidas y el equipamiento de los tres perfiles.</p>{% endif %}
+    </div>
+    {% if profile %}
+      <a class="button primary" href="{{ url_for('inventory.new_equipment', profile_id=profile.id) }}"><span aria-hidden="true">+</span> Añadir equipamiento</a>
+    {% else %}
+      <a class="button primary" href="{{ url_for('inventory.new_replica') }}"><span aria-hidden="true">+</span> Añadir réplica</a>
+    {% endif %}
+  </div>
+
+  <form class="search-panel{% if query or selected_tag is not none %} has-filters{% endif %}" method="get" action="{{ request.path }}" role="search">
+    <label class="search-box">
+      <span>{{ 'Buscar en ' ~ profile.name if profile else 'Buscar réplicas' if section == 'replicas' else 'Búsqueda global' }}</span>
+      <input type="search" name="q" value="{{ query }}" maxlength="160" placeholder="Nombre, modelo, color o ubicación">
+    </label>
+    <label>
+      <span>Etiqueta</span>
+      <select name="tag">
+        <option value="">Todas</option>
+        {% for tag in tags %}<option value="{{ tag.id }}" {% if selected_tag == tag.id %}selected{% endif %}>{{ tag.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="button search-submit" type="submit">Buscar</button>
+    {% if query or selected_tag is not none %}<a class="text-action" href="{{ request.path }}">Limpiar</a>{% endif %}
+  </form>
+
+  {% if section == 'global' and not query and selected_tag is none %}
+    <nav class="profile-shortcuts" aria-label="Acceso a los perfiles">
+      {% for owner in profiles %}
+        <a href="{{ url_for('inventory.profile', profile_id=owner.id) }}"><span class="monogram" aria-hidden="true">{{ owner.name[:1] | upper }}</span><span>{{ owner.name }}</span><span class="profile-arrow" aria-hidden="true">›</span></a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+
+  <div class="result-line">
+    <h2>{{ 'Resultados' if query or selected_tag is not none else 'Fichas' }}</h2>
+    <span>{{ items | length }} {{ 'ficha' if items | length == 1 else 'fichas' }}</span>
+  </div>
+  {% if items %}
+    <div class="item-grid">
+      {% for item in items %}
+        <article class="card item-card">
+          <a class="item-title" href="{{ url_for('inventory.detail', item_id=item.id) }}">
+            {% if item.cover %}<img class="card-photo" src="{{ url_for('inventory.photo', item_id=item.id, photo_id=item.cover, thumbnail=True) }}" alt="" loading="lazy">{% endif %}
+            <span class="item-title-text"><span class="item-kind">{{ item.owner or 'Réplica compartida' }}</span><strong>{{ item.name }}</strong></span>
+          </a>
+          <dl class="facts compact-facts">
+            <div><dt>Modelo</dt><dd>{{ item.model or '—' }}{% if item.brand %}<span class="model-brand">{{ item.brand }}</span>{% endif %}</dd></div>
+            <div><dt>Color</dt><dd>{{ item.color or '—' }}</dd></div>
+            <div><dt>Ubicación</dt><dd>{{ item.location or '—' }}</dd></div>
+          </dl>
+          {% if item_tags[item.id] %}
+            <ul class="tag-list" aria-label="Etiquetas">
+              {% for tag in item_tags[item.id] %}<li><a class="tag" href="{{ request.path }}?{{ {'tag': tag.id, 'q': query} | urlencode }}">{{ tag.name }}</a></li>{% endfor %}
+            </ul>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">
+      {% if query or selected_tag is not none %}
+        <strong>No hay fichas que coincidan.</strong>
+        <p>Prueba con otro término o cambia la etiqueta.</p>
+      {% elif profile %}
+        <strong>{{ profile.name }} todavía no tiene equipamiento.</strong>
+        <p>Añade una ficha para guardar el modelo, el color y dónde lo has dejado.</p>
+      {% elif section == 'replicas' %}
+        <strong>Todavía no hay réplicas.</strong>
+        <p>Crea una ficha y añade sus fotos desde ella.</p>
+      {% else %}
+        <strong>El inventario está vacío.</strong>
+        <p>Añade una réplica compartida o abre un perfil para registrar su equipamiento.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

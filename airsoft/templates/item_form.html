@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% from 'components.html' import token with context %}
+{% set heading = 'Editar ficha' if item else 'Añadir equipamiento' if profile else 'Añadir réplica' %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+  {% set back = url_for('inventory.detail', item_id=item.id) if item else url_for('inventory.profile', profile_id=profile.id) if profile else url_for('inventory.replicas') %}
+  <a class="back-link" href="{{ back }}">‹ {{ 'Volver a la ficha' if item else profile.name if profile else 'Réplicas compartidas' }}</a>
+  <div class="page-heading"><h1>{{ heading }}</h1></div>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form class="panel form-grid narrow" method="post">
+    {{ token() }}
+    {% for key, label, limit in fields %}
+      <label class="{{ 'full-width' if key in ['name', 'notes'] else '' }}">
+        <span>{{ label[:1] | upper }}{{ label[1:] }}</span>
+        {% if key == 'notes' %}
+          <textarea name="{{ key }}" maxlength="{{ limit }}" rows="4">{{ values.get(key, '') }}</textarea>
+        {% else %}
+          <input name="{{ key }}" maxlength="{{ limit }}" value="{{ values.get(key, '') }}" {% if key == 'name' %}required{% endif %}>
+        {% endif %}
+      </label>
+    {% endfor %}
+    <fieldset class="full-width">
+      <legend>Etiquetas</legend>
+      {% if tags %}
+        <div class="tag-list">
+          {% for tag in tags %}<label class="tag tag-option"><input type="checkbox" name="tag" value="{{ tag.id }}" {% if tag.id in selected %}checked{% endif %}> {{ tag.name }}</label>{% endfor %}
+        </div>
+      {% else %}
+        <p class="muted">Las etiquetas disponibles se crean en Administración.</p>
+      {% endif %}
+    </fieldset>
+    <div class="button-row full-width">
+      <button class="button primary" type="submit">Guardar ficha</button>
+      <a class="text-action" href="{{ back }}">Cancelar</a>
+    </div>
+  </form>
+{% endblock %}

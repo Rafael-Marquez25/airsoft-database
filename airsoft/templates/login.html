@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% from 'components.html' import token with context %}
+{% block title %}Administración{% endblock %}
+{% block content %}
+  <div class="page-heading"><div><h1>Administración</h1><p>Gestiona los perfiles, las etiquetas y los enlaces útiles.</p></div></div>
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form class="panel login" method="post">
+    {{ token() }}
+    <label><span>Contraseña de Administración</span><input type="password" name="password" autocomplete="current-password" maxlength="256" required></label>
+    <button class="button primary" type="submit">Entrar en Administración</button>
+  </form>
+{% endblock %}

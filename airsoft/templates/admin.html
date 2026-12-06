@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% from 'components.html' import token, confirm_delete with context %}
+{% block title %}Administración{% endblock %}
+{% block content %}
+  <div class="page-heading">
+    <h1>Administración</h1>
+    <form action="{{ url_for('admin.logout') }}" method="post">{{ token() }}<button class="button" type="submit">Cerrar sesión</button></form>
+  </div>
+  <nav class="tabs" aria-label="Secciones de Administración">
+    <a href="#perfiles">Perfiles</a><a href="#etiquetas">Etiquetas</a><a href="#enlaces">Enlaces útiles</a>
+  </nav>
+  <div class="admin-grid">
+    <section class="panel" id="perfiles">
+      <h2>Perfiles</h2>
+      {% for profile in profiles %}
+        <form class="inline-form admin-row" action="{{ url_for('admin.rename_profile', profile_id=profile.id) }}" method="post">
+          {{ token() }}
+          <label><span>Nombre del perfil {{ loop.index }}</span><input name="name" value="{{ profile.name }}" maxlength="60" required></label>
+          <button class="button" type="submit">Guardar</button>
+        </form>
+      {% endfor %}
+    </section>
+    <section class="panel" id="etiquetas">
+      <h2>Etiquetas</h2>
+      <form class="inline-form admin-row" action="{{ url_for('admin.save_tag') }}" method="post">
+        {{ token() }}
+        <label><span>Nueva etiqueta</span><input name="name" maxlength="48" required></label>
+        <button class="button primary" type="submit">Añadir etiqueta</button>
+      </form>
+      {% if tags %}
+        <ul class="admin-list">
+          {% for tag in tags %}
+            <li>
+              <form class="inline-form" action="{{ url_for('admin.save_tag', tag_id=tag.id) }}" method="post">
+                {{ token() }}
+                <label><span>{{ tag.usage }} {{ 'ficha' if tag.usage == 1 else 'fichas' }} con la etiqueta «{{ tag.name }}»</span><input name="name" value="{{ tag.name }}" maxlength="48" required></label>
+                <button class="button" type="submit">Guardar</button>
+              </form>
+              {{ confirm_delete(url_for('admin.delete_tag', tag_id=tag.id), 'Eliminar etiqueta', 'Se quitará esta etiqueta de todas las fichas que la usan.') }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+    <section class="panel admin-links" id="enlaces">
+      <h2>Enlaces útiles</h2>
+      <form class="inline-form link-form admin-row" action="{{ url_for('admin.save_link') }}" method="post">
+        {{ token() }}
+        <label><span>Título</span><input name="title" maxlength="100" required></label>
+        <label><span>Dirección web</span><input type="url" name="url" placeholder="https://" maxlength="2048" required></label>
+        <button class="button primary" type="submit">Añadir enlace</button>
+      </form>
+      {% if links %}
+        <ul class="admin-list">
+          {% for link in links %}
+            <li>
+              <form class="inline-form link-form" action="{{ url_for('admin.save_link', link_id=link.id) }}" method="post">
+                {{ token() }}
+                <label><span>Título</span><input name="title" value="{{ link.title }}" maxlength="100" required></label>
+                <label><span>Dirección web</span><input type="url" name="url" value="{{ link.url }}" maxlength="2048" required></label>
+                <button class="button" type="submit">Guardar</button>
+              </form>
+              {{ confirm_delete(url_for('admin.delete_link', link_id=link.id), 'Eliminar enlace', 'El enlace dejará de aparecer en la lista de enlaces útiles.') }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

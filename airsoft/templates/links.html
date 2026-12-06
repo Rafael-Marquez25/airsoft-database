@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Enlaces útiles{% endblock %}
+{% block content %}
+  <div class="page-heading"><h1>Enlaces útiles</h1></div>
+  {% if links %}
+    <ul class="link-list narrow">
+      {% for link in links %}
+        <li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer"><strong>{{ link.title }}</strong><span>{{ link.url }}</span></a></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty"><strong>Todavía no hay enlaces.</strong><p>Se pueden añadir desde Administración.</p></div>
+  {% endif %}
+{% endblock %}
