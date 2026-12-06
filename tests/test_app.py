@@ -85,7 +85,6 @@ class InventoryTests(unittest.TestCase):
         profile = self.client.get("/perfiles/2").get_data(as_text=True)
         self.assertIn("Funda personal", profile)
         self.assertNotIn("Funda compartida", profile)
-        self.assertEqual(self.post(f"{shared.location}/fotos").status_code, 404)
         self.assertEqual(self.post(f"{shared.location}/eliminar").location, "/")
 
     def test_create_link_and_unlink_related_items(self):
@@ -102,6 +101,20 @@ class InventoryTests(unittest.TestCase):
             item_id = connection.execute("SELECT id FROM items WHERE name = 'Cargador de prueba'").fetchone()[0]
         linked = f"/fichas/{item_id}"
         self.assertIn("Réplicas vinculadas", self.client.get(linked).get_data(as_text=True))
+        self.assertIn(f'href="{linked}#fotos"', page)
+        self.assertIn('aria-label="Añadir foto de Cargador de prueba"', page)
+        for color in ("olive", "gray"):
+            photo = io.BytesIO()
+            Image.new("RGB", (40, 30), color).save(photo, "PNG")
+            photo.seek(0)
+            saved = self.post(f"{linked}/fotos", {"photo": (photo, f"{color}.png")})
+            self.assertEqual(saved.location, f"{linked}#fotos")
+        gallery = self.client.get(linked).get_data(as_text=True)
+        self.assertIn("Abrir foto 2 de Cargador de prueba", gallery)
+        replica_page = self.client.get(replica).get_data(as_text=True)
+        self.assertIn(f'src="{linked}/fotos/1/miniatura"', replica_page)
+        self.assertIn('aria-label="Ver fotos de Cargador de prueba"', replica_page)
+        self.assertEqual(self.client.get(f"{replica}/fotos/1").status_code, 404)
         self.assertIn("Cargador de prueba", self.client.get("/?q=cargador").get_data(as_text=True))
         self.assertEqual(self.post(f"{linked}/items/nuevo", {"name": "Inválido"}).status_code, 404)
         self.assertEqual(self.post(f"{replica}/items/vincular", {"item_id": other.rsplit('/', 1)[1]}).status_code, 400)
@@ -118,6 +131,10 @@ class InventoryTests(unittest.TestCase):
         page = self.client.get(linked).get_data(as_text=True)
         self.assertIn("Cargador de prueba", page)
         self.assertNotIn("Réplicas vinculadas", page)
+        self.assertEqual(self.client.get(f"{linked}/fotos/1").mimetype, "image/webp")
+        self.assertEqual(self.post(f"{linked}/fotos/1/eliminar").location, f"{linked}#fotos")
+        self.assertEqual(self.client.get(f"{linked}/fotos/1").status_code, 404)
+        self.assertEqual(self.client.get(f"{linked}/fotos/2").status_code, 200)
         self.assertIn("Accesorio del perfil", self.client.get("/perfiles/1").get_data(as_text=True))
 
     def test_existing_database_keeps_replicas_equipment_and_photos(self):

@@ -11,9 +11,10 @@ modelo, el color y la última ubicación conocida de lo que tienes antes de comp
   etiqueta, y puedes combinarla con el filtro de etiqueta.
 - **Réplicas** tiene su propio botón **Añadir réplica**. Desde la ficha puedes
   crear un ítem relacionado, como un cargador, o vincular uno que ya exista.
-  El mismo ítem se puede vincular a varias réplicas. Al quitar el vínculo, el
-  ítem sigue en el inventario. Puedes subir varias fotos por réplica, una por
-  envío, en JPEG, PNG o WebP, con un máximo de 10 MiB y 32 megapíxeles por foto.
+  El mismo ítem se puede vincular a varias réplicas. Desde **Ítems relacionados**
+  puedes abrir sus fotos o añadir la primera. El ítem conserva sus fotos si lo
+  desvinculas. Cada ficha admite varias fotos, una por envío, en JPEG, PNG o
+  WebP, con un máximo de 10 MiB y 32 megapíxeles por foto.
 - **Perfiles** abre el inventario de una persona. Dentro de un perfil, el buscador
   muestra su equipamiento. En **Checklists** hay una lista **Antes de salir** y
   otra **Al volver**. Pulsa un paso para marcarlo. **Desmarcar todos** deja lista

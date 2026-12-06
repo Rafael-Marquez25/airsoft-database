@@ -223,12 +223,13 @@ def detail(item_id):
     item = get_item(item_id)
     owner = get_profile(item["profile_id"]) if item["profile_id"] else None
     connection = get_db()
-    photos, related_items, available_items, related_replicas = [], [], [], []
+    photos = connection.execute("SELECT id FROM photos WHERE item_id = ? ORDER BY id", (item_id,)).fetchall()
+    related_items, available_items, related_replicas = [], [], []
     if item["is_replica"]:
-        photos = connection.execute("SELECT id FROM photos WHERE item_id = ? ORDER BY id", (item_id,)).fetchall()
         rows = connection.execute(
             """SELECT items.id, items.name, items.model, items.location, profiles.name AS owner,
-                      replica_items.item_id IS NOT NULL AS linked
+                      replica_items.item_id IS NOT NULL AS linked,
+                      (SELECT min(id) FROM photos WHERE photos.item_id = replica_items.item_id) AS cover
                FROM items LEFT JOIN profiles ON profiles.id = items.profile_id
                LEFT JOIN replica_items ON replica_items.item_id = items.id AND replica_items.replica_id = ?
                WHERE items.is_replica = 0 ORDER BY fold(items.name), items.id""",
@@ -330,7 +331,7 @@ def make_images(upload):
 
 @bp.post("/fichas/<int:item_id>/fotos")
 def upload_photo(item_id):
-    get_replica(item_id)
+    get_item(item_id)
     try:
         image, thumbnail = make_images(request.files.get("photo"))
     except ValueError as error:
@@ -340,7 +341,7 @@ def upload_photo(item_id):
         with connection:
             cursor = connection.execute(
                 """INSERT INTO photos (item_id, image, thumbnail)
-                   SELECT id, ?, ? FROM items WHERE id = ? AND is_replica = 1""",
+                   SELECT id, ?, ? FROM items WHERE id = ?""",
                 (image, thumbnail, item_id),
             )
             if not cursor.rowcount:

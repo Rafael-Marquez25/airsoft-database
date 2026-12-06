@@ -7,7 +7,7 @@
     <h1>{{ item.name }}</h1>
     <a class="button primary" href="{{ url_for('inventory.edit', item_id=item.id) }}">Editar ficha</a>
   </div>
-  <div class="detail-layout {{ 'detail-single' if not item.is_replica else '' }}">
+  <div class="detail-layout">
     <div class="detail-stack">
       <section class="panel" aria-labelledby="datos">
         <h2 id="datos">Datos de la ficha</h2>
@@ -35,8 +35,13 @@
               {% for related in related_items %}
                 <li>
                   <div class="related-entry">
-                    <a href="{{ url_for('inventory.detail', item_id=related.id) }}"><strong>{{ related.name }}</strong></a>
-                    <small class="muted">{{ related.owner or 'Compartido' }}{% if related.model %} · {{ related.model }}{% endif %}{% if related.location %} · {{ related.location }}{% endif %}</small>
+                    {% if related.cover %}<img class="related-photo" src="{{ url_for('inventory.photo', item_id=related.id, photo_id=related.cover, thumbnail=True) }}" alt="" loading="lazy">{% endif %}
+                    <div class="related-copy">
+                      <a href="{{ url_for('inventory.detail', item_id=related.id) }}"><strong>{{ related.name }}</strong></a>
+                      <small class="muted">{{ related.owner or 'Compartido' }}{% if related.model %} · {{ related.model }}{% endif %}{% if related.location %} · {{ related.location }}{% endif %}</small>
+                      {% set photo_action = 'Ver fotos' if related.cover else 'Añadir foto' %}
+                      <a class="related-photo-link" href="{{ url_for('inventory.detail', item_id=related.id, _anchor='fotos') }}" aria-label="{{ photo_action }} de {{ related.name }}">{{ photo_action }}</a>
+                    </div>
                   </div>
                   <form action="{{ url_for('inventory.unlink_item', replica_id=item.id, item_id=related.id) }}" method="post">
                     {{ token() }}
@@ -75,33 +80,31 @@
         </section>
       {% endif %}
     </div>
-    {% if item.is_replica %}
-      <section class="panel" id="fotos">
-        <h2>Fotos</h2>
-        {% if photos %}
-          <ul class="gallery">
-            {% for photo in photos %}
-              <li>
-                <a href="{{ url_for('inventory.photo', item_id=item.id, photo_id=photo.id) }}" target="_blank" rel="noopener">
-                  <img src="{{ url_for('inventory.photo', item_id=item.id, photo_id=photo.id, thumbnail=True) }}" alt="Abrir foto {{ loop.index }} de {{ item.name }}" loading="lazy">
-                </a>
-                {{ confirm_delete(url_for('inventory.delete_photo', item_id=item.id, photo_id=photo.id), 'Eliminar foto', '¿Quieres eliminar esta foto?') }}
-              </li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p class="muted">Esta réplica todavía no tiene fotos.</p>
-        {% endif %}
-        <form class="upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('inventory.upload_photo', item_id=item.id) }}">
-          {{ token() }}
-          <label><span>Añadir una foto</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="formatos" required></label>
-          <small id="formatos" class="muted">JPEG, PNG o WebP · hasta 10 MiB y 32 MP por foto</small>
-          <button class="button" type="submit">Subir foto</button>
-        </form>
-      </section>
-    {% endif %}
+    <section class="panel" id="fotos">
+      <h2>Fotos</h2>
+      {% if photos %}
+        <ul class="gallery">
+          {% for photo in photos %}
+            <li>
+              <a href="{{ url_for('inventory.photo', item_id=item.id, photo_id=photo.id) }}" target="_blank" rel="noopener">
+                <img src="{{ url_for('inventory.photo', item_id=item.id, photo_id=photo.id, thumbnail=True) }}" alt="Abrir foto {{ loop.index }} de {{ item.name }}" loading="lazy">
+              </a>
+              {{ confirm_delete(url_for('inventory.delete_photo', item_id=item.id, photo_id=photo.id), 'Eliminar foto', '¿Quieres eliminar esta foto?') }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">Todavía no hay fotos en esta ficha.</p>
+      {% endif %}
+      <form class="upload-form" method="post" enctype="multipart/form-data" action="{{ url_for('inventory.upload_photo', item_id=item.id) }}">
+        {{ token() }}
+        <label><span>Añadir una foto</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="formatos" required></label>
+        <small id="formatos" class="muted">JPEG, PNG o WebP · hasta 10 MiB y 32 MP por foto</small>
+        <button class="button" type="submit">Subir foto</button>
+      </form>
+    </section>
   </div>
   <div class="item-actions">
-    {{ confirm_delete(url_for('inventory.delete', item_id=item.id), 'Eliminar ficha', 'La ficha y sus fotos se eliminarán del inventario. Los ítems vinculados se conservarán.' if item.is_replica else 'El ítem se eliminará del inventario y se quitarán sus vínculos.') }}
+    {{ confirm_delete(url_for('inventory.delete', item_id=item.id), 'Eliminar ficha', 'La ficha y sus fotos se eliminarán del inventario. Los ítems vinculados se conservarán.' if item.is_replica else 'El ítem y sus fotos se eliminarán del inventario y se quitarán sus vínculos.') }}
   </div>
 {% endblock %}
