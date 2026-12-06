@@ -9,12 +9,13 @@ modelo, el color y la última ubicación conocida de lo que tienes antes de comp
   perfiles. Con **Añadir ítem** puedes guardarlo como compartido o elegir su
   perfil. La búsqueda admite nombre, marca, modelo, color, ubicación, nota y
   etiqueta, y puedes combinarla con el filtro de etiqueta.
-- **Réplicas** tiene su propio botón **Añadir réplica**. Desde la ficha puedes
-  crear un ítem relacionado, como un cargador, o vincular uno que ya exista.
-  El mismo ítem se puede vincular a varias réplicas. Desde **Ítems relacionados**
-  puedes abrir sus fotos o añadir la primera. El ítem conserva sus fotos si lo
-  desvinculas. Cada ficha admite varias fotos, una por envío, en JPEG, PNG o
-  WebP, con un máximo de 10 MiB y 32 megapíxeles por foto.
+- **Réplicas** tiene su propio botón **Añadir réplica**. En **Ítems relacionados**
+  puedes crear un accesorio o vincular uno que ya exista. Abre el accesorio para
+  añadir sus propios ítems, como los tornillos de un riel. La sección **Vinculado
+  a** de cada ficha indica desde dónde se accede a ese ítem.
+- Puedes vincular un ítem desde varias fichas. Al quitar un vínculo, el ítem
+  conserva sus fotos y los demás vínculos. Cada ficha admite varias fotos, una
+  por envío, en JPEG, PNG o WebP, con un máximo de 10 MiB y 32 megapíxeles por foto.
 - **Perfiles** abre el inventario de una persona. Dentro de un perfil, el buscador
   muestra su equipamiento. En **Checklists** hay una lista **Antes de salir** y
   otra **Al volver**. Pulsa un paso para marcarlo. **Desmarcar todos** deja lista

@@ -61,6 +61,19 @@ MIGRATIONS = (
            )""",
         "CREATE INDEX replicas_by_item ON replica_items(item_id)",
     ),
+    (
+        # Preserve the replica links for the previous release in case deploy rolls back.
+        """CREATE TABLE item_components (
+               parent_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+               item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+               PRIMARY KEY (parent_id, item_id),
+               CHECK (parent_id != item_id)
+           )""",
+        "CREATE INDEX component_parents_by_item ON item_components(item_id)",
+        """CREATE VIEW item_relationships AS
+           SELECT replica_id AS parent_id, item_id FROM replica_items
+           UNION ALL SELECT parent_id, item_id FROM item_components""",
+    ),
 )
 
 

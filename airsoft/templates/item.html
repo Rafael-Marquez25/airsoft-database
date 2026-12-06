@@ -24,57 +24,56 @@
         {% endif %}
         {% if item.notes %}<h3>Notas</h3><p class="notes">{{ item.notes }}</p>{% endif %}
       </section>
-      {% if item.is_replica %}
-        <section class="panel" id="items" aria-labelledby="items-title">
-          <div class="related-heading">
-            <h2 id="items-title">Ítems relacionados</h2>
-            <a class="button" href="{{ url_for('inventory.new_related_item', replica_id=item.id) }}">Añadir ítem</a>
-          </div>
-          {% if related_items %}
-            <ul class="related-list">
-              {% for related in related_items %}
-                <li>
-                  <div class="related-entry">
-                    {% if related.cover %}<img class="related-photo" src="{{ url_for('inventory.photo', item_id=related.id, photo_id=related.cover, thumbnail=True) }}" alt="" loading="lazy">{% endif %}
-                    <div class="related-copy">
-                      <a href="{{ url_for('inventory.detail', item_id=related.id) }}"><strong>{{ related.name }}</strong></a>
-                      <small class="muted">{{ related.owner or 'Compartido' }}{% if related.model %} · {{ related.model }}{% endif %}{% if related.location %} · {{ related.location }}{% endif %}</small>
-                      {% set photo_action = 'Ver fotos' if related.cover else 'Añadir foto' %}
-                      <a class="related-photo-link" href="{{ url_for('inventory.detail', item_id=related.id, _anchor='fotos') }}" aria-label="{{ photo_action }} de {{ related.name }}">{{ photo_action }}</a>
-                    </div>
-                  </div>
-                  <form action="{{ url_for('inventory.unlink_item', replica_id=item.id, item_id=related.id) }}" method="post">
-                    {{ token() }}
-                    <button class="text-action" type="submit" aria-label="Quitar vínculo con {{ related.name }}">Quitar vínculo</button>
-                  </form>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="muted">Esta réplica todavía no tiene ítems vinculados.</p>
-          {% endif %}
-          {% if available_items %}
-            <form class="inline-form existing-item-form" action="{{ url_for('inventory.link_item', replica_id=item.id) }}" method="post">
-              {{ token() }}
-              <label>
-                <span>Ítem del inventario</span>
-                <select name="item_id" required>
-                  <option value="">Elige un ítem</option>
-                  {% for candidate in available_items %}
-                    <option value="{{ candidate.id }}">{{ candidate.name }}{% if candidate.model %} · {{ candidate.model }}{% endif %} · {{ candidate.owner or 'Compartido' }}</option>
-                  {% endfor %}
-                </select>
-              </label>
-              <button class="button" type="submit">Vincular ítem</button>
-            </form>
-          {% endif %}
-        </section>
-      {% elif related_replicas %}
-        <section class="panel" aria-labelledby="related-replicas-title">
-          <h2 id="related-replicas-title">Réplicas vinculadas</h2>
+      <section class="panel" id="items" aria-labelledby="items-title">
+        <div class="related-heading">
+          <h2 id="items-title">Ítems relacionados</h2>
+          <a class="button" href="{{ url_for('inventory.new_related_item', parent_id=item.id) }}">Añadir ítem</a>
+        </div>
+        {% if related_items %}
           <ul class="related-list">
-            {% for replica in related_replicas %}
-              <li><a href="{{ url_for('inventory.detail', item_id=replica.id, _anchor='items') }}"><strong>{{ replica.name }}</strong></a></li>
+            {% for related in related_items %}
+              <li>
+                <div class="related-entry">
+                  {% if related.cover %}<img class="related-photo" src="{{ url_for('inventory.photo', item_id=related.id, photo_id=related.cover, thumbnail=True) }}" alt="" loading="lazy">{% endif %}
+                  <div class="related-copy">
+                    <a href="{{ url_for('inventory.detail', item_id=related.id) }}"><strong>{{ related.name }}</strong></a>
+                    <small class="muted">{{ related.owner or 'Compartido' }}{% if related.model %} · {{ related.model }}{% endif %}{% if related.location %} · {{ related.location }}{% endif %}</small>
+                    {% set photo_action = 'Ver fotos' if related.cover else 'Añadir foto' %}
+                    <a class="related-photo-link" href="{{ url_for('inventory.detail', item_id=related.id, _anchor='fotos') }}" aria-label="{{ photo_action }} de {{ related.name }}">{{ photo_action }}</a>
+                  </div>
+                </div>
+                <form action="{{ url_for('inventory.unlink_item', parent_id=item.id, item_id=related.id) }}" method="post">
+                  {{ token() }}
+                  <button class="text-action" type="submit" aria-label="Quitar vínculo con {{ related.name }}">Quitar vínculo</button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">Esta ficha todavía no tiene ítems vinculados.</p>
+        {% endif %}
+        {% if available_items %}
+          <form class="inline-form existing-item-form" action="{{ url_for('inventory.link_item', parent_id=item.id) }}" method="post">
+            {{ token() }}
+            <label>
+              <span>Ítem del inventario</span>
+              <select name="item_id" required>
+                <option value="">Elige un ítem</option>
+                {% for candidate in available_items %}
+                  <option value="{{ candidate.id }}">{{ candidate.name }}{% if candidate.model %} · {{ candidate.model }}{% endif %} · {{ candidate.owner or 'Compartido' }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button class="button" type="submit">Vincular ítem</button>
+          </form>
+        {% endif %}
+      </section>
+      {% if related_parents %}
+        <section class="panel" aria-labelledby="related-parents-title">
+          <h2 id="related-parents-title">Vinculado a</h2>
+          <ul class="related-list">
+            {% for parent in related_parents %}
+              <li><a href="{{ url_for('inventory.detail', item_id=parent.id, _anchor='items') }}"><strong>{{ parent.name }}</strong></a></li>
             {% endfor %}
           </ul>
         </section>
@@ -105,6 +104,6 @@
     </section>
   </div>
   <div class="item-actions">
-    {{ confirm_delete(url_for('inventory.delete', item_id=item.id), 'Eliminar ficha', 'La ficha y sus fotos se eliminarán del inventario. Los ítems vinculados se conservarán.' if item.is_replica else 'El ítem y sus fotos se eliminarán del inventario y se quitarán sus vínculos.') }}
+    {{ confirm_delete(url_for('inventory.delete', item_id=item.id), 'Eliminar ficha', 'Se eliminarán la ficha, sus fotos y sus vínculos. Las fichas vinculadas seguirán en el inventario.') }}
   </div>
 {% endblock %}

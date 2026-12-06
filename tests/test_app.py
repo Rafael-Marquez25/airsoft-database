@@ -100,7 +100,7 @@ class InventoryTests(unittest.TestCase):
         with closing(db.connect(self.path)) as connection:
             item_id = connection.execute("SELECT id FROM items WHERE name = 'Cargador de prueba'").fetchone()[0]
         linked = f"/fichas/{item_id}"
-        self.assertIn("Réplicas vinculadas", self.client.get(linked).get_data(as_text=True))
+        self.assertIn("Vinculado a", self.client.get(linked).get_data(as_text=True))
         self.assertIn(f'href="{linked}#fotos"', page)
         self.assertIn('aria-label="Añadir foto de Cargador de prueba"', page)
         for color in ("olive", "gray"):
@@ -116,7 +116,6 @@ class InventoryTests(unittest.TestCase):
         self.assertIn('aria-label="Ver fotos de Cargador de prueba"', replica_page)
         self.assertEqual(self.client.get(f"{replica}/fotos/1").status_code, 404)
         self.assertIn("Cargador de prueba", self.client.get("/?q=cargador").get_data(as_text=True))
-        self.assertEqual(self.post(f"{linked}/items/nuevo", {"name": "Inválido"}).status_code, 404)
         self.assertEqual(self.post(f"{replica}/items/vincular", {"item_id": other.rsplit('/', 1)[1]}).status_code, 400)
         self.assertEqual(self.post(f"{replica}/items/vincular", {"item_id": accessory.rsplit('/', 1)[1]}).status_code, 303)
         self.assertIn("Accesorio del perfil", self.client.get(replica).get_data(as_text=True))
@@ -130,12 +129,71 @@ class InventoryTests(unittest.TestCase):
         self.post(f"{other}/eliminar")
         page = self.client.get(linked).get_data(as_text=True)
         self.assertIn("Cargador de prueba", page)
-        self.assertNotIn("Réplicas vinculadas", page)
+        self.assertNotIn("Vinculado a", page)
         self.assertEqual(self.client.get(f"{linked}/fotos/1").mimetype, "image/webp")
         self.assertEqual(self.post(f"{linked}/fotos/1/eliminar").location, f"{linked}#fotos")
         self.assertEqual(self.client.get(f"{linked}/fotos/1").status_code, 404)
         self.assertEqual(self.client.get(f"{linked}/fotos/2").status_code, 200)
         self.assertIn("Accesorio del perfil", self.client.get("/perfiles/1").get_data(as_text=True))
+
+    def test_nested_items_can_be_created_linked_and_unlinked_without_cycles(self):
+        replica = self.add_item("Réplica de prueba")
+        rail = self.add_item("Riel de prueba", profile=1)
+        rail_id = int(rail.rsplit("/", 1)[1])
+        self.assertEqual(self.post(f"{replica}/items/vincular", {"item_id": rail_id}).status_code, 303)
+        form = self.client.get(f"{rail}/items/nuevo").get_data(as_text=True)
+        self.assertIn('option value="1" selected', form)
+        self.assertIn("El ítem se vinculará a Riel de prueba.", form)
+        created = self.post(f"{rail}/items/nuevo", {"name": "Tornillos de prueba", "profile_id": "1"})
+        self.assertEqual(created.location, f"{rail}#items")
+        with closing(db.connect(self.path)) as connection:
+            screws_id = connection.execute("SELECT id FROM items WHERE name = 'Tornillos de prueba'").fetchone()[0]
+        screws = f"/fichas/{screws_id}"
+        washer = self.post("/items/nuevo", {"name": "Arandela de prueba"}).location
+        washer_id = int(washer.rsplit("/", 1)[1])
+        for _ in range(2):
+            self.assertEqual(self.post(f"{screws}/items/vincular", {"item_id": washer_id}).status_code, 303)
+
+        self.assertIn("Quitar vínculo con Riel de prueba", self.client.get(replica).get_data(as_text=True))
+        rail_page = self.client.get(rail).get_data(as_text=True)
+        self.assertIn("Quitar vínculo con Tornillos de prueba", rail_page)
+        self.assertNotIn("Quitar vínculo con Arandela de prueba", rail_page)
+        self.assertIn(f'href="{replica}#items"', rail_page)
+        self.assertIn(f'href="{rail}#items"', self.client.get(screws).get_data(as_text=True))
+        washer_page = self.client.get(washer).get_data(as_text=True)
+        self.assertIn(f'href="{screws}#items"', washer_page)
+        self.assertNotIn(f'<option value="{rail_id}">', washer_page)
+        for parent, target in ((washer, rail_id), (screws, screws_id)):
+            response = self.post(f"{parent}/items/vincular", {"item_id": target})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("relación circular", response.get_data(as_text=True))
+
+        self.assertEqual(self.post(f"{rail}/items/{screws_id}/desvincular").location, f"{rail}#items")
+        self.assertNotIn("Quitar vínculo con Tornillos de prueba", self.client.get(rail).get_data(as_text=True))
+        self.assertIn("Quitar vínculo con Arandela de prueba", self.client.get(screws).get_data(as_text=True))
+        self.post(f"{screws}/eliminar")
+        washer_page = self.client.get(washer).get_data(as_text=True)
+        self.assertIn("Arandela de prueba", washer_page)
+        self.assertNotIn(f'href="{screws}#items"', washer_page)
+
+    def test_upgrade_preserves_existing_replica_links(self):
+        original = self.path.with_name("existing-links.sqlite3")
+        with patch.object(db, "MIGRATIONS", db.MIGRATIONS[:2]):
+            db.migrate(original)
+        with closing(db.connect(original)) as connection, connection:
+            connection.executemany(
+                "INSERT INTO items (name, is_shared_item, brand, model, color, location, notes) VALUES (?, ?, '', '', '', '', '')",
+                (("Réplica anterior", 0), ("Riel anterior", 1)),
+            )
+            connection.execute("INSERT INTO replica_items (replica_id, item_id) VALUES (1, 2)")
+        db.migrate(original)
+        db.migrate(original)
+        client = create_app({"DATABASE": original, "TESTING": True}).test_client()
+        self.assertIn("Quitar vínculo con Riel anterior", client.get("/fichas/1").get_data(as_text=True))
+        self.assertIn('href="/fichas/1#items"', client.get("/fichas/2").get_data(as_text=True))
+        created = self.post("/fichas/2/items/nuevo", {"name": "Tornillos nuevos"}, client=client)
+        self.assertEqual(created.location, "/fichas/2#items")
+        self.assertIn("Quitar vínculo con Tornillos nuevos", client.get("/fichas/2").get_data(as_text=True))
 
     def test_existing_database_keeps_replicas_equipment_and_photos(self):
         original = self.path.with_name("legacy.sqlite3")

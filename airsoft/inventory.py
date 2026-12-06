@@ -20,6 +20,12 @@ ITEM_FIELDS = (
 )
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 32_000_000
+ITEM_ANCESTORS = """WITH RECURSIVE ancestors(id) AS (
+    SELECT ?
+    UNION
+    SELECT item_relationships.parent_id FROM item_relationships
+    JOIN ancestors ON ancestors.id = item_relationships.item_id
+)"""
 
 
 def all_tags():
@@ -44,11 +50,19 @@ def get_item(item_id):
     return item
 
 
-def get_replica(item_id):
-    item = get_item(item_id)
-    if not item["is_replica"]:
-        abort(404)
-    return item
+def relationship_table(parent):
+    if parent["is_replica"]:
+        return "replica_items", "replica_id"
+    return "item_components", "parent_id"
+
+
+def insert_relationship(connection, parent, item_id):
+    table, parent_column = relationship_table(parent)
+    connection.execute(
+        f"""INSERT INTO {table} ({parent_column}, item_id) VALUES (?, ?)
+            ON CONFLICT ({parent_column}, item_id) DO NOTHING""",
+        (parent["id"], item_id),
+    )
 
 
 def catalog_destination(is_replica, profile_id):
@@ -122,7 +136,12 @@ def edit_form(item=None, profile=None, *, is_replica=False, related_to=None):
         is_replica = item["is_replica"]
     profile_id = profile["id"] if profile else None
     choose_profile = item is None and not is_replica and profile is None
-    selected_profile = request.form.get("profile_id", "") if choose_profile else ""
+    selected_profile = ""
+    if choose_profile:
+        if request.method == "POST":
+            selected_profile = request.form.get("profile_id", "")
+        elif related_to and related_to["profile_id"] is not None:
+            selected_profile = str(related_to["profile_id"])
     tags = all_tags()
     selected = {tag["id"] for tag in tags_for_items().get(item_id, [])}
     values = dict(item) if item else {}
@@ -155,11 +174,8 @@ def edit_form(item=None, profile=None, *, is_replica=False, related_to=None):
                     )
                     item_id = cursor.lastrowid
                     if related_to:
-                        get_replica(related_to["id"])
-                        connection.execute(
-                            "INSERT INTO replica_items (replica_id, item_id) VALUES (?, ?)",
-                            (related_to["id"], item_id),
-                        )
+                        parent = get_item(related_to["id"])
+                        insert_relationship(connection, parent, item_id)
                 else:
                     cursor = connection.execute(
                         """UPDATE items SET name = :name, brand = :brand, model = :model, color = :color,
@@ -179,7 +195,7 @@ def edit_form(item=None, profile=None, *, is_replica=False, related_to=None):
                     ((item_id, tag_id) for tag_id in selected),
                 )
             if related_to:
-                flash("Ítem añadido a la réplica.", "success")
+                flash("Ítem relacionado añadido.", "success")
                 return redirect(url_for("inventory.detail", item_id=related_to["id"], _anchor="items"), code=303)
             flash("Ficha guardada.", "success")
             return redirect(url_for("inventory.detail", item_id=item_id), code=303)
@@ -190,7 +206,8 @@ def edit_form(item=None, profile=None, *, is_replica=False, related_to=None):
         back, back_label = url_for("inventory.detail", item_id=item_id), "Volver a la ficha"
     if related_to:
         back = url_for("inventory.detail", item_id=related_to["id"], _anchor="items")
-        back_label, section = related_to["name"], "replicas"
+        back_label = related_to["name"]
+        section, _ = catalog_destination(related_to["is_replica"], related_to["profile_id"])
     return render_template(
         "item_form.html", item=item, profile=profile, fields=ITEM_FIELDS, values=values,
         tags=tags, selected=selected, error=error, section=section, back=back, back_label=back_label,
@@ -213,9 +230,9 @@ def new_equipment(profile_id):
     return edit_form(profile=get_profile(profile_id))
 
 
-@bp.route("/fichas/<int:replica_id>/items/nuevo", methods=["GET", "POST"])
-def new_related_item(replica_id):
-    return edit_form(related_to=get_replica(replica_id))
+@bp.route("/fichas/<int:parent_id>/items/nuevo", methods=["GET", "POST"])
+def new_related_item(parent_id):
+    return edit_form(related_to=get_item(parent_id))
 
 
 @bp.get("/fichas/<int:item_id>")
@@ -224,64 +241,65 @@ def detail(item_id):
     owner = get_profile(item["profile_id"]) if item["profile_id"] else None
     connection = get_db()
     photos = connection.execute("SELECT id FROM photos WHERE item_id = ? ORDER BY id", (item_id,)).fetchall()
-    related_items, available_items, related_replicas = [], [], []
-    if item["is_replica"]:
-        rows = connection.execute(
-            """SELECT items.id, items.name, items.model, items.location, profiles.name AS owner,
-                      replica_items.item_id IS NOT NULL AS linked,
-                      (SELECT min(id) FROM photos WHERE photos.item_id = replica_items.item_id) AS cover
-               FROM items LEFT JOIN profiles ON profiles.id = items.profile_id
-               LEFT JOIN replica_items ON replica_items.item_id = items.id AND replica_items.replica_id = ?
-               WHERE items.is_replica = 0 ORDER BY fold(items.name), items.id""",
-            (item_id,),
-        )
-        for row in rows:
-            (related_items if row["linked"] else available_items).append(row)
-    else:
-        related_replicas = connection.execute(
-            """SELECT items.id, items.name FROM replica_items
-               JOIN items ON items.id = replica_items.replica_id
-               WHERE replica_items.item_id = ? ORDER BY fold(items.name), items.id""",
-            (item_id,),
-        ).fetchall()
+    rows = connection.execute(
+        f"""{ITEM_ANCESTORS}
+            SELECT items.id, items.name, items.model, items.location, profiles.name AS owner,
+                   item_relationships.item_id IS NOT NULL AS linked,
+                   (SELECT min(id) FROM photos WHERE photos.item_id = item_relationships.item_id) AS cover
+            FROM items LEFT JOIN profiles ON profiles.id = items.profile_id
+            LEFT JOIN item_relationships ON item_relationships.item_id = items.id AND item_relationships.parent_id = ?
+            WHERE items.is_replica = 0 AND items.id NOT IN (SELECT id FROM ancestors)
+            ORDER BY fold(items.name), items.id""",
+        (item_id, item_id),
+    ).fetchall()
+    related_items = [row for row in rows if row["linked"]]
+    available_items = [row for row in rows if not row["linked"]]
+    related_parents = connection.execute(
+        """SELECT items.id, items.name FROM item_relationships
+           JOIN items ON items.id = item_relationships.parent_id
+           WHERE item_relationships.item_id = ? ORDER BY fold(items.name), items.id""",
+        (item_id,),
+    ).fetchall()
     section, back = catalog_destination(item["is_replica"], item["profile_id"])
     return render_template(
         "item.html", item=item, profile=owner, photos=photos, tags=tags_for_items().get(item_id, []),
         section=section, back=back, related_items=related_items, available_items=available_items,
-        related_replicas=related_replicas,
+        related_parents=related_parents,
     )
 
 
-@bp.post("/fichas/<int:replica_id>/items/vincular")
-def link_item(replica_id):
+@bp.post("/fichas/<int:parent_id>/items/vincular")
+def link_item(parent_id):
     item_id = request.form.get("item_id", "")
     connection = get_db()
     with connection:
         connection.execute("BEGIN IMMEDIATE")
-        get_replica(replica_id)
+        parent = get_item(parent_id)
         item = connection.execute("SELECT id, is_replica FROM items WHERE id = ?", (item_id,)).fetchone()
         if item is None or item["is_replica"]:
-            abort(400, description="Elige un ítem del inventario para vincularlo a la réplica.")
-        connection.execute(
-            """INSERT INTO replica_items (replica_id, item_id) VALUES (?, ?)
-               ON CONFLICT (replica_id, item_id) DO NOTHING""",
-            (replica_id, item["id"]),
-        )
+            abort(400, description="Elige un ítem del inventario para vincularlo a esta ficha.")
+        ancestor = connection.execute(
+            f"{ITEM_ANCESTORS} SELECT 1 FROM ancestors WHERE id = ?", (parent_id, item["id"]),
+        ).fetchone()
+        if ancestor:
+            abort(400, description="Ese vínculo crearía una relación circular.")
+        insert_relationship(connection, parent, item["id"])
     flash("Ítem vinculado.", "success")
-    return redirect(url_for("inventory.detail", item_id=replica_id, _anchor="items"), code=303)
+    return redirect(url_for("inventory.detail", item_id=parent_id, _anchor="items"), code=303)
 
 
-@bp.post("/fichas/<int:replica_id>/items/<int:item_id>/desvincular")
-def unlink_item(replica_id, item_id):
+@bp.post("/fichas/<int:parent_id>/items/<int:item_id>/desvincular")
+def unlink_item(parent_id, item_id):
+    table, parent_column = relationship_table(get_item(parent_id))
     connection = get_db()
     with connection:
         cursor = connection.execute(
-            "DELETE FROM replica_items WHERE replica_id = ? AND item_id = ?", (replica_id, item_id),
+            f"DELETE FROM {table} WHERE {parent_column} = ? AND item_id = ?", (parent_id, item_id),
         )
         if not cursor.rowcount:
             abort(404)
     flash("Vínculo eliminado.", "success")
-    return redirect(url_for("inventory.detail", item_id=replica_id, _anchor="items"), code=303)
+    return redirect(url_for("inventory.detail", item_id=parent_id, _anchor="items"), code=303)
 
 
 @bp.route("/fichas/<int:item_id>/editar", methods=["GET", "POST"])
