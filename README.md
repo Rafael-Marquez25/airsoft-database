@@ -14,8 +14,10 @@ modelo, el color y la última ubicación conocida de lo que tienes antes de comp
   añadir sus propios ítems, como los tornillos de un riel. La sección **Vinculado
   a** de cada ficha indica desde dónde se accede a ese ítem.
 - Puedes vincular un ítem desde varias fichas. Al quitar un vínculo, el ítem
-  conserva sus fotos y los demás vínculos. Cada ficha admite varias fotos, una
-  por envío, en JPEG, PNG o WebP, con un máximo de 10 MiB y 32 megapíxeles por foto.
+  conserva sus fotos y los demás vínculos. Pulsa una miniatura para verla en
+  grande y usa **Cerrar** para volver a la ficha. Cada ficha admite varias fotos,
+  una por envío, en JPEG, PNG o WebP, con un máximo de 10 MiB y 32 megapíxeles
+  por foto.
 - **Perfiles** abre el inventario de una persona. Dentro de un perfil, el buscador
   muestra su equipamiento. En **Checklists** hay una lista **Antes de salir** y
   otra **Al volver**. Pulsa un paso para marcarlo. **Desmarcar todos** deja lista

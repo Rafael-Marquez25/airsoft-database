@@ -368,7 +368,7 @@ def upload_photo(item_id):
     return redirect(url_for("inventory.detail", item_id=item_id, _anchor="fotos"), code=303)
 
 
-@bp.get("/fichas/<int:item_id>/fotos/<int:photo_id>")
+@bp.get("/fichas/<int:item_id>/fotos/<int:photo_id>", defaults={"thumbnail": False})
 @bp.get("/fichas/<int:item_id>/fotos/<int:photo_id>/miniatura", defaults={"thumbnail": True})
 def photo(item_id, photo_id, thumbnail=False):
     column = "thumbnail" if thumbnail else "image"

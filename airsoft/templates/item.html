@@ -84,8 +84,9 @@
       {% if photos %}
         <ul class="gallery">
           {% for photo in photos %}
+            {% set photo_alt = 'Foto ' ~ loop.index ~ ' de ' ~ item.name %}
             <li>
-              <a href="{{ url_for('inventory.photo', item_id=item.id, photo_id=photo.id) }}" target="_blank" rel="noopener">
+              <a class="gallery-photo" href="{{ url_for('inventory.photo', item_id=item.id, photo_id=photo.id, thumbnail=False) }}" data-photo-alt="{{ photo_alt }}">
                 <img src="{{ url_for('inventory.photo', item_id=item.id, photo_id=photo.id, thumbnail=True) }}" alt="Abrir foto {{ loop.index }} de {{ item.name }}" loading="lazy">
               </a>
               {{ confirm_delete(url_for('inventory.delete_photo', item_id=item.id, photo_id=photo.id), 'Eliminar foto', '¿Quieres eliminar esta foto?') }}
@@ -106,4 +107,17 @@
   <div class="item-actions">
     {{ confirm_delete(url_for('inventory.delete', item_id=item.id), 'Eliminar ficha', 'Se eliminarán la ficha, sus fotos y sus vínculos. Las fichas vinculadas seguirán en el inventario.') }}
   </div>
+  {% if photos %}
+    <dialog id="photo-viewer" class="photo-viewer" aria-labelledby="photo-viewer-title">
+      <header class="photo-viewer-bar">
+        <h2 id="photo-viewer-title">{{ item.name }}</h2>
+        <button class="photo-viewer-close" type="button" autofocus><span aria-hidden="true">×</span> Cerrar</button>
+      </header>
+      <div class="photo-viewer-stage">
+        <img alt="" hidden draggable="false">
+        <p role="status" hidden></p>
+      </div>
+    </dialog>
+    <script type="module" src="{{ url_for('static', filename='photo-viewer.js') }}"></script>
+  {% endif %}
 {% endblock %}
